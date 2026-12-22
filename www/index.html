@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cykleng</title>
+<meta name="claude:search" content="Cykleng is a cycling app with a GPS speedometer, a ride log like Strava and a simple health tracker. Start a ride, review saved routes, and log heart rate and water.">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#101a2b;--mute:#5b6678;--line:#dde2e9;--go:#ffd21e;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1420;--card:#182132;--ink:#eef2f8;--mute:#9aa6ba;--line:#2a364b;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1420;--card:#182132;--ink:#eef2f8;--mute:#9aa6ba;--line:#2a364b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:16px 16px 90px}
+header{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;font-style:italic}
+header svg{width:44px;height:44px}
+.speed{text-align:center;padding:26px 0 10px}
+.speed b{display:block;font-size:min(34vw,150px);line-height:.95;font-style:italic;font-variant-numeric:tabular-nums}
+.bar{height:12px;background:var(--line);transform:skewX(-20deg);margin:14px 8px 0}
+.bar i{display:block;height:100%;width:0;background:var(--go);transition:width .4s}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:14px 0}
+.grid div{background:var(--card);padding:10px;text-align:center;color:var(--mute);font-size:13px}
+.grid b{display:block;color:var(--ink);font-size:22px;font-variant-numeric:tabular-nums}
+button,input{font:inherit;border-radius:10px;border:1px solid var(--line);padding:12px;background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:700}
+button.go{background:var(--go);color:#101a2b;border-color:var(--go)}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+h2{font-size:18px;margin:18px 0 6px}p{color:var(--mute);margin:6px 0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;border:0}nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
+[hidden]{display:none!important}
+polyline{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+#map{height:300px;border-radius:14px;overflow:hidden;position:relative;z-index:0;background:var(--line);margin-top:12px}
+.places p{margin:4px 0}
+.privacy{display:flex;align-items:flex-start;gap:8px}
+.privacy input{margin:2px 0}
+.leaflet-pane,.leaflet-tile,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-zoom-box{position:absolute;left:0;top:0}
+.leaflet-container{overflow:hidden;touch-action:none}
+.leaflet-container img.leaflet-tile{max-width:none!important;width:256px;height:256px}
+.leaflet-tile{visibility:hidden}.leaflet-tile-loaded{visibility:inherit}
+.leaflet-overlay-pane{z-index:400}.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s}
+.speed{padding-top:12px}.speed b{font-size:min(24vw,104px)}
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg id="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Cykleng logo">
+<rect width="100" height="100" rx="24" fill="#ffd21e"/>
+<g fill="none" stroke="#101a2b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="27" cy="66" r="17"/><circle cx="73" cy="66" r="17"/>
+<path d="M27 66L40 43H66L50 66H27M40 43L50 66M73 66L64 36Q77 30 76 42M36 36H46M40 43L38 36"/>
+<path d="M12 27H28M18 17H38"/>
+</g></svg>
+Cykleng
+</header>
+
+<section id="ride">
+<div id="map" aria-label="Map of your location and route"></div>
+<p><small>Map data © OpenStreetMap contributors. Place names by Geoapify / OpenStreetMap.</small></p>
+<button id="locate" style="width:100%">Show my location</button>
+<div class="card places" aria-live="polite">
+<p id="fromPlace">From: waiting for GPS</p>
+<p id="nowPlace">Now: waiting for GPS</p>
+</div>
+<div class="speed"><b id="spd">0.0</b>km/h<div class="bar"><i id="fill"></i></div></div>
+<div class="grid">
+<div><b id="dist">0.00</b>km</div><div><b id="time">0:00</b>time</div><div><b id="avg">0.0</b>average</div>
+<div><b id="max">0.0</b>top speed</div><div><b id="cal">0</b>kcal (est.)</div><div><b id="hrNow">–</b>bpm</div>
+</div>
+<div class="row"><button class="go" id="start">Start ride</button><button id="stop" hidden>Finish and save</button></div>
+<button id="demo" style="width:100%">Try a demo ride</button>
+<p id="msg" role="status">Ready to ride.</p>
+</section>
+
+<section id="log" hidden>
+<h2>Last 7 days</h2>
+<div class="grid"><div><b id="wRides">0</b>rides</div><div><b id="wDist">0.0</b>km</div><div><b id="wTime">0:00</b>time</div></div>
+<div class="card">
+<label class="privacy"><input id="privacyMode" type="checkbox"><span>Hide the first and last 200 m in ride images and show city only.</span></label>
+</div>
+<p id="logMsg" role="status" hidden></p>
+<div id="list"></div>
+</section>
+
+<section id="health" hidden>
+<h2>Heart rate</h2>
+<div class="card">
+<button id="ble" style="width:100%">Connect Bluetooth heart sensor</button>
+<div class="row"><input id="hrIn" type="number" inputmode="numeric" placeholder="Or type bpm"><button id="hrSave">Log bpm</button></div>
+<p id="zone">No reading yet.</p>
+</div>
+<h2>Water today</h2>
+<div class="card"><div class="row"><b id="water" style="font-size:24px">0 ml</b><button id="drink">Add 250 ml</button></div></div>
+<h2>Your body</h2>
+<div class="card">
+<div class="row"><label>Weight (kg)<input id="kg" type="number" style="width:100%"></label><label>Height (cm)<input id="cm" type="number" style="width:100%"></label><label>Age<input id="age" type="number" style="width:100%"></label></div>
+<p id="bmi"></p>
+<p>These are estimates, not medical advice. Stop riding and get medical help if you have chest pain, faintness or unusual breathlessness.</p>
+</div>
+</section>
+</main>
+<nav><button data-t="ride" aria-current="true">Ride</button><button data-t="log">Activities</button><button data-t="health">Health</button></nav>
+
+<script src="capacitor.js"></script>
+<script src="leaflet.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let S={rides:[],kg:65,cm:165,age:30,water:{},hr:0,geocodes:{},privacyMode:false};
+try{Object.assign(S,JSON.parse(localStorage.getItem('cykleng')))}catch(e){}
+const save=()=>{try{localStorage.setItem('cykleng',JSON.stringify(S));return true}catch(e){$('msg').textContent='This browser could not save your data.';return false}};
+const clock=s=>{s=Math.floor(s);const h=s/3600|0,m=s%3600/60|0,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+const say=t=>$('msg').textContent=t;
+let R=null,lastMapRide=null,running=false,last=null,watch=null,tick=0,prev=0,fixAt=0,speed=0,demo=false,lock=null;
+
+let map,dot,startDot,line,here=null,follow=true,tileWarned=false;
+if(window.L){
+ map=L.map('map',{zoomControl:false,attributionControl:false}).setView([12.8,121.8],5);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).on('tileerror',()=>{if(!tileWarned){tileWarned=true;say('Map pictures cannot load here. They need the app on your own https website and an internet connection.')}}).addTo(map);
+ line=L.polyline([],{color:'#ff5a1f',weight:5}).addTo(map);
+ startDot=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#21a366',fillOpacity:1});
+ dot=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#e53935',fillOpacity:1});
+ map.on('dragstart',()=>follow=false);
+}
+function show(pt){here=pt;if(!map)return;dot.setLatLng(pt).addTo(map);if(follow)map.setView(pt,Math.max(map.getZoom(),16),{animate:false})}
+const native=!!(window.capacitorExports&&capacitorExports.Capacitor.isNativePlatform());
+const BG=native?capacitorExports.registerPlugin('BackgroundGeolocation'):null;
+const Filesystem=native?capacitorExports.registerPlugin('Filesystem'):null;
+const Share=native?capacitorExports.registerPlugin('Share'):null;
+let bgId=null,bgMode=null;
+let bgQueue=Promise.resolve();
+function nativeWatch(){
+ const job=bgQueue.then(async()=>{
+  const rec=running&&!demo;if(bgMode===rec)return;
+  if(bgId!==null){const id=bgId;bgId=null;bgMode=null;await BG.removeWatcher({id})}
+  const opt={requestPermissions:true,stale:false,distanceFilter:0};
+  if(rec){opt.backgroundTitle='Cykleng ride';opt.backgroundMessage='Recording your ride.'}
+  bgMode=rec;
+  bgId=await BG.addWatcher(opt,(l,e)=>{
+   if(e){if(e.code==='NOT_AUTHORIZED'){bgMode=null;if(running&&!demo)pause();say('Location is blocked. Allow it for Cykleng in your phone settings.')}return}
+   onPos({timestamp:l.time,coords:{latitude:l.latitude,longitude:l.longitude,accuracy:l.accuracy,speed:l.speed}});
+  });
+ });
+ bgQueue=job.catch(()=>{});
+ return job;
+}
+function locate(){
+ if(native){nativeWatch().catch(()=>{bgMode=null;say('Could not start GPS. Close and reopen Cykleng.')});return}
+ if(!navigator.geolocation){say('GPS is not available on this device.');return}
+ if(watch!==null)return;
+ say('Looking for your location…');
+ watch=navigator.geolocation.watchPosition(onPos,e=>{
+  if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;if(running&&!demo)pause();say('Location is blocked. Allow it in your browser settings, or open Cykleng from your own https website.')}
+  else say('Waiting for GPS signal…')},{enableHighAccuracy:true,maximumAge:0});
+}
+$('locate').onclick=()=>{follow=true;if(here)show(here);locate()};
+function km(a,b){const r=Math.PI/180,x=(b[1]-a[1])*r*Math.cos((a[0]+b[0])*r/2),y=(b[0]-a[0])*r;return Math.hypot(x,y)*6371}
+const GEOCODER_API_KEY='PASTE_GEOAPIFY_API_KEY_HERE';
+const geocodeInFlight=new Map();
+let lastCurrentGeocodeAt=0;
+const coordinateLabel=pt=>pt?`${pt[0].toFixed(5)}, ${pt[1].toFixed(5)}`:'Location unavailable';
+const firstValue=(...values)=>values.find(v=>typeof v==='string'&&v.trim())?.trim()||'';
+const geoKey=pt=>pt.map(v=>Number(v).toFixed(3)).join(',');
+function normalizedPlace(address){
+ const city=firstValue(address.city,address.town,address.municipality,address.locality,address.county,address.state);
+ const area=firstValue(address.barangay,address.suburb,address.city_district,address.district,address.quarter,address.neighbourhood,address.neighborhood,address.village,address.hamlet);
+ return{city,area,full:area&&city&&area.toLowerCase()!==city.toLowerCase()?`${area}, ${city}`:(area||city||firstValue(address.country)||'Place unavailable')};
+}
+async function reverseGeocode(pt){
+ const key=geoKey(pt),cached=S.geocodes&&S.geocodes[key];
+ if(cached)return cached;
+ if(geocodeInFlight.has(key))return geocodeInFlight.get(key);
+ if(!GEOCODER_API_KEY||GEOCODER_API_KEY.includes('PASTE_'))throw new Error('Add a Geoapify API key to www/index.html to enable place names.');
+ const request=(async()=>{
+  const url=new URL('https://api.geoapify.com/v1/geocode/reverse');
+  url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'json',limit:'1',lang:'en',apiKey:GEOCODER_API_KEY});
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+  try{
+   const response=await fetch(url,{signal:controller.signal});
+   if(!response.ok)throw new Error(`Reverse geocoding failed (${response.status}).`);
+   const data=await response.json(),result=data.results&&data.results[0];
+   if(!result)throw new Error('No place name was found for this location.');
+   const place=normalizedPlace(result);
+   S.geocodes=S.geocodes||{};
+   S.geocodes[key]=place;
+   const keys=Object.keys(S.geocodes);
+   if(keys.length>300)delete S.geocodes[keys[0]];
+   save();
+   return place;
+  }finally{clearTimeout(timeout)}
+ })();
+ geocodeInFlight.set(key,request);
+ try{return await request}finally{geocodeInFlight.delete(key)}
+}
+function placeText(place,pt,cityOnly){
+ if(cityOnly)return place&&place.city||'City unavailable';
+ return place&&place.full||coordinateLabel(pt);
+}
+function setPlaceText(kind,place,pt){
+ const label=placeText(place,pt,false);
+ if(kind==='from')$('fromPlace').textContent=`From: ${label}`;
+ if(kind==='now')$('nowPlace').textContent=`Now: ${label}`;
+}
+async function resolveRidePlace(ride,kind,pt){
+ ride[kind==='from'?'start':'end']=pt.slice();
+ ride[kind]=null;
+ setPlaceText(kind,null,pt);
+ try{
+  const place=await reverseGeocode(pt);
+  ride[kind]=place;
+  if(R===ride)setPlaceText(kind,place,pt);
+ }catch(e){
+  if(R===ride)setPlaceText(kind,null,pt);
+  if(GEOCODER_API_KEY&&!GEOCODER_API_KEY.includes('PASTE_'))say(`Place name unavailable; saving coordinates instead. ${e.message}`);
+ }
+}
+function showMapRide(ride){
+ if(!map)return;
+ line.setLatLngs(ride?ride.path:[]);
+ const start=ride&&(ride.start||ride.path&&ride.path[0]);
+ const end=ride&&(ride.end||ride.path&&ride.path[ride.path.length-1]);
+ if(start)startDot.setLatLng(start).addTo(map);else map.removeLayer(startDot);
+ if(end)dot.setLatLng(end).addTo(map);else if(here)dot.setLatLng(here).addTo(map);else map.removeLayer(dot);
+}
+function draw(){
+ const d=R?R.d:0,t=R?R.t:0;
+ $('spd').textContent=speed.toFixed(1);$('fill').style.width=Math.min(100,speed/50*100)+'%';
+ $('dist').textContent=d.toFixed(2);$('time').textContent=clock(t);
+ $('avg').textContent=(t?d/t*3600:0).toFixed(1);$('max').textContent=(R?R.max:0).toFixed(1);
+ showMapRide(R||lastMapRide);
+ $('cal').textContent=Math.round(R?R.cal:0);$('hrNow').textContent=S.hr||'–';
+}
+function setSpeed(v){speed=Number.isFinite(v)&&v>=1.5?v:0;if(R&&speed>R.max&&speed<100)R.max=speed}
+function onPos(p){
+ const c=p.coords;
+ if(!demo)show([c.latitude,c.longitude]);
+ if(!running||demo){if(!running)say('Location found. Ready to ride.');return}
+ if(c.accuracy>30){say('Weak GPS signal. Move to open sky.');return}
+ const pt=[c.latitude,c.longitude],now=p.timestamp;fixAt=Date.now();say('GPS is tracking.');
+ if(!R.start){last={pt,now};R.path.push(pt);void resolveRidePlace(R,'from',pt);void resolveRidePlace(R,'now',pt);lastCurrentGeocodeAt=Date.now();showMapRide(R);return}
+ if(!last){last={pt,now};R.path.push(pt);showMapRide(R);return}
+ const d=km(last.pt,pt),v=c.speed!=null&&c.speed>=0?c.speed*3.6:now>last.now?d/((now-last.now)/3600000):0;
+ if(v>100)return;
+ setSpeed(v);
+ R.end=pt;
+ if(Date.now()-lastCurrentGeocodeAt>=60000){lastCurrentGeocodeAt=Date.now();void resolveRidePlace(R,'now',pt)}
+ if(d>.005){if(speed)R.d+=d;R.path.push(pt);last={pt,now}}
+ showMapRide(R);keep();
+}
+function loop(){
+ const now=Date.now(),dt=(now-prev)/1000;prev=now;R.t+=dt;
+ if(demo){setSpeed(22+Math.sin(R.t/6)*6);R.d+=speed*dt/3600;const a=R.t/40;const q=[10.74+Math.sin(a)*.005,122.97+Math.cos(a)*.008];R.path.push(q);show(q)}
+ else if(now-fixAt>6000)speed=0;
+ const met=speed<1.5?1:speed<16?4:speed<19?6.8:speed<22?8:speed<25?10:12;
+ R.cal+=met*S.kg*dt/3600;draw();keep();
+}
+const ACTIVE='cykleng-active';
+let keptAt=0;
+function keep(now){
+ if(!R||R.demo||(!now&&Date.now()-keptAt<5000))return;
+ keptAt=Date.now();
+ try{localStorage.setItem(ACTIVE,JSON.stringify(R))}catch(e){}
+}
+function dropKept(){try{localStorage.removeItem(ACTIVE)}catch(e){}}
+function restore(){
+ try{
+  const r=JSON.parse(localStorage.getItem(ACTIVE));
+  if(!r||!Array.isArray(r.path))return;
+  R=r;demo=!!r.demo;lastMapRide=null;
+  const fromPt=r.start||(r.path.length?r.path[0]:null);
+  const nowPt=r.end||(r.path.length?r.path[r.path.length-1]:null);
+  if(fromPt)setPlaceText('from',r.from,fromPt);else $('fromPlace').textContent='From: waiting for GPS';
+  if(nowPt)setPlaceText('now',r.now||r.to,nowPt);else $('nowPlace').textContent='Now: waiting for GPS';
+  $('start').textContent='Resume';$('stop').hidden=false;$('demo').hidden=true;draw();
+  say('Unfinished ride restored. Tap Resume or Finish.');
+ }catch(e){}
+}
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)keep(true);else if(running)wake()});
+async function go(isDemo){
+ if(!R){R={d:0,t:0,max:0,cal:0,path:[],demo:isDemo,start:null,end:null,from:null,now:null,to:null};demo=isDemo;lastMapRide=null;$('fromPlace').textContent='From: waiting for GPS';$('nowPlace').textContent='Now: waiting for GPS'}
+ running=true;prev=fixAt=Date.now();last=null;tick=setInterval(loop,1000);
+ $('start').textContent='Pause';$('stop').hidden=false;$('demo').hidden=true;
+ if(demo)say('Demo ride: these numbers are simulated.');
+ else{follow=true;locate()}
+ await wake();
+}
+function pause(){
+ running=false;clearInterval(tick);speed=0;
+ if(lock)lock.release().catch(()=>{});lock=null;
+ $('start').textContent='Resume';draw();keep(true);
+ if(native&&!demo)locate();
+}
+$('start').onclick=()=>{if(running){pause();say('Ride paused.')}else go(demo)};
+$('demo').onclick=()=>go(true);
+$('stop').onclick=async()=>{
+ if(!R)return;
+ pause();
+ const ride=R,enough=ride.d>.01;
+ let saved=null;
+ if(enough){
+  saved={...ride,at:Date.now(),path:compactPath(ride.path)};
+  S.rides.unshift(saved);
+  if(!save()){S.rides.shift();say('Could not save. Your ride is still here. Free some space and tap Finish again.');return}
+  lastMapRide=saved;
+ }
+ dropKept();
+ say(enough?'Ride saved to Activities.':'Ride was too short to save.');
+ R=null;demo=false;$('start').textContent='Start ride';$('stop').hidden=true;$('demo').hidden=false;draw();log();
+ if(saved&&!saved.demo){
+  if(saved.start&&!saved.from)await resolveRidePlace(saved,'from',saved.start);
+  if(saved.end)await resolveRidePlace(saved,'to',saved.end);
+  save();log();
+ }
+};
+function route(p){
+ if(p.length<2)return'';
+ const k=Math.cos(p[0][0]*Math.PI/180),x=p.map(q=>q[1]*k),y=p.map(q=>-q[0]),a=Math.min(...x),b=Math.min(...y),s=90/(Math.max(Math.max(...x)-a,Math.max(...y)-b)||1);
+ return`<svg viewBox="-5 -5 100 100" width="100%" height="120" aria-label="Route shape"><polyline points="${x.map((v,i)=>(v-a)*s+','+(y[i]-b)*s).join(' ')}"/></svg>`;
+}
+function trimRoute(path,meters){
+ if(path.length<2)return path.slice();
+ const lengths=[],total=path.slice(1).reduce((sum,pt,i)=>{const d=km(path[i],pt);lengths.push(d);return sum+d},0);
+ const start=meters/1000,end=total-start;
+ if(end<=start)return[];
+ function pointAt(target){
+  let walked=0;
+  for(let i=0;i<lengths.length;i++){
+   const next=walked+lengths[i];
+   if(target<=next){const f=lengths[i]?(target-walked)/lengths[i]:0;return[path[i][0]+(path[i+1][0]-path[i][0])*f,path[i][1]+(path[i+1][1]-path[i][1])*f]}
+   walked=next;
+  }
+  return path[path.length-1].slice();
+ }
+ let walked=0;
+ const middle=[];
+ for(let i=0;i<lengths.length;i++){
+  walked+=lengths[i];
+  if(walked>start&&walked<end)middle.push(path[i+1]);
+ }
+ return[pointAt(start),...middle,pointAt(end)];
+}
+function compactPath(path){
+ if(path.length<=200)return path.slice();
+ const distances=[0];
+ for(let i=1;i<path.length;i++)distances.push(distances[i-1]+km(path[i-1],path[i]));
+ const total=distances[distances.length-1],edge=.25;
+ const keep=new Set([0,path.length-1]);
+ for(let i=1;i<path.length-1;i++)if(distances[i]<=edge||total-distances[i]<=edge)keep.add(i);
+ const step=Math.max(1,Math.ceil(path.length/150));
+ for(let i=1;i<path.length-1;i++)if(distances[i]>edge&&total-distances[i]>edge&&i%step===0)keep.add(i);
+ return Array.from(keep).sort((a,b)=>a-b).map(i=>path[i]);
+}
+function canvasText(ctx,text,x,y,maxWidth,lineHeight,maxLines){
+ const words=String(text).split(/\s+/),lines=[];
+ let line='';
+ for(const word of words){
+  const test=line?`${line} ${word}`:word;
+  if(ctx.measureText(test).width>maxWidth&&line){lines.push(line);line=word}else line=test;
+ }
+ if(line)lines.push(line);
+ const shown=lines.slice(0,maxLines);
+ if(lines.length>maxLines)shown[maxLines-1]=shown[maxLines-1].replace(/[.,;:!?]?$/,'…');
+ shown.forEach((value,i)=>ctx.fillText(value,x,y+i*lineHeight));
+}
+function imageBlob(canvas){
+ return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('The browser could not encode the PNG.')),'image/png'));
+}
+async function saveRideImage(ride){
+ const canvas=document.createElement('canvas');
+ canvas.width=1080;canvas.height=1920;
+ const ctx=canvas.getContext('2d');
+ if(!ctx)throw new Error('Canvas is not available on this device.');
+ ctx.fillStyle='#101a2b';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#ffd21e';ctx.fillRect(0,0,canvas.width,24);
+ ctx.fillStyle='#182132';ctx.fillRect(48,48,984,1824);
+ const logoSvg=new XMLSerializer().serializeToString($('logo'));
+ const logo=new Image();
+ const logoReady=new Promise((resolve,reject)=>{logo.onload=resolve;logo.onerror=()=>reject(new Error('Could not load the Cykleng logo.'))});
+ logo.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(logoSvg)}`;
+ await logoReady;
+ ctx.drawImage(logo,88,88,150,150);
+ ctx.fillStyle='#eef2f8';ctx.font='800 68px system-ui, sans-serif';ctx.fillText('Cykleng',270,160);
+ ctx.fillStyle='#9aa6ba';ctx.font='32px system-ui, sans-serif';
+ ctx.fillText(new Date(ride.at).toLocaleDateString([],{dateStyle:'long'}),270,218);
+ const privateImage=!!S.privacyMode;
+ const fromPoint=ride.start||(ride.path&&ride.path[0]),toPoint=ride.end||(ride.path&&ride.path[ride.path.length-1]);
+ const fromLabel=placeText(ride.from,fromPoint,privateImage),toLabel=placeText(ride.to,toPoint,privateImage);
+ function locationBlock(label,value,y){
+  ctx.fillStyle='#26344a';ctx.fillRect(88,y,904,184);
+  ctx.fillStyle='#ffd21e';ctx.font='700 27px system-ui, sans-serif';ctx.fillText(label.toUpperCase(),120,y+48);
+  ctx.fillStyle='#eef2f8';ctx.font='600 40px system-ui, sans-serif';canvasText(ctx,value,120,y+108,824,48,2);
+ }
+ locationBlock('From',fromLabel,290);
+ locationBlock('To',toLabel,500);
+ ctx.fillStyle='#eef2f8';ctx.font='700 34px system-ui, sans-serif';ctx.fillText('YOUR ROUTE',88,780);
+ const mapBox={x:88,y:810,w:904,h:520};
+ ctx.fillStyle='#f4f6f8';ctx.fillRect(mapBox.x,mapBox.y,mapBox.w,mapBox.h);
+ const source=Array.isArray(ride.path)?ride.path:[];
+ const routePath=privateImage?trimRoute(source,200):source;
+ if(routePath.length>1){
+  const avgLat=routePath.reduce((sum,p)=>sum+p[0],0)/routePath.length,cos=Math.max(.01,Math.cos(avgLat*Math.PI/180));
+  const xs=routePath.map(p=>p[1]*cos),ys=routePath.map(p=>-p[0]);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const pad=52,scale=Math.min((mapBox.w-2*pad)/(maxX-minX||1e-8),(mapBox.h-2*pad)/(maxY-minY||1e-8));
+  const pts=routePath.map((p,i)=>[mapBox.x+(mapBox.w-(maxX-minX)*scale)/2+(xs[i]-minX)*scale,mapBox.y+(mapBox.h-(maxY-minY)*scale)/2+(ys[i]-minY)*scale]);
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+  ctx.strokeStyle='#101a2b';ctx.lineWidth=18;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+  ctx.strokeStyle='#ffd21e';ctx.lineWidth=10;ctx.stroke();
+  for(const [point,color] of [[pts[0],'#21a366'],[pts[pts.length-1],'#e53935']]){
+   ctx.beginPath();ctx.arc(point[0],point[1],19,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+   ctx.lineWidth=5;ctx.strokeStyle='#fff';ctx.stroke();
+  }
+ }else{
+  ctx.fillStyle='#5b6678';ctx.font='30px system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('Route data unavailable',540,1080);ctx.textAlign='left';
+ }
+ if(privateImage){ctx.fillStyle='#5b6678';ctx.font='23px system-ui, sans-serif';ctx.fillText('First and last 200 m hidden; markers shifted inward.',88,1362)}
+ const metrics=[
+  ['DISTANCE',`${Number(ride.d||0).toFixed(2)} km`],
+  ['TIME',clock(ride.t||0)],
+  ['AVERAGE',`${(ride.t?ride.d/ride.t*3600:0).toFixed(1)} km/h`],
+  ['TOP SPEED',`${Number(ride.max||0).toFixed(1)} km/h`]
+ ];
+ metrics.forEach(([label,value],i)=>{
+  const x=88+(i%2)*462,y=1410+Math.floor(i/2)*182;
+  ctx.fillStyle='#26344a';ctx.fillRect(x,y,442,154);
+  ctx.fillStyle='#9aa6ba';ctx.font='700 24px system-ui, sans-serif';ctx.fillText(label,x+28,y+46);
+  ctx.fillStyle='#eef2f8';ctx.font='700 42px system-ui, sans-serif';ctx.fillText(value,x+28,y+108);
+ });
+ ctx.fillStyle='#9aa6ba';ctx.font='20px system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('Place data © OpenStreetMap contributors · Geoapify',540,1790);ctx.fillText('Ride recorded with Cykleng',540,1830);ctx.textAlign='left';
+ const blob=await imageBlob(canvas),filename=`cykleng-ride-${ride.at||Date.now()}.png`;
+ if(!native){
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  return;
+ }
+ const base64=await new Promise((resolve,reject)=>{
+  const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not prepare the PNG for sharing.'));
+  reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(blob);
+ });
+ const saved=await Filesystem.writeFile({path:filename,data:base64,directory:'CACHE'});
+ if(!saved.uri)throw new Error('The PNG was written but no shareable file path was returned.');
+ await Share.share({title:'Cykleng ride',text:'My cycling ride',files:[saved.uri],dialogTitle:'Save or share ride image'});
+}
+const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function log(){
+ const w=S.rides.filter(r=>!r.demo&&Date.now()-r.at<6048e5);
+ $('wRides').textContent=w.length;$('wDist').textContent=w.reduce((s,r)=>s+r.d,0).toFixed(1);$('wTime').textContent=clock(w.reduce((s,r)=>s+r.t,0));
+ $('privacyMode').checked=!!S.privacyMode;
+ $('list').innerHTML=S.rides.length?S.rides.map((r,i)=>{
+  const path=Array.isArray(r.path)?r.path:[];
+  return`<div class="card"><b>${r.demo?'Demo ride':'Ride'}, ${new Date(r.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</b>${route(path)}<p>${r.d.toFixed(2)} km in ${clock(r.t)}. Average ${(r.t?r.d/r.t*3600:0).toFixed(1)}, top ${r.max.toFixed(1)} km/h. About ${Math.round(r.cal)} kcal.</p><p>From: ${escapeHtml(placeText(r.from,r.start||path[0],false))}</p><p>To: ${escapeHtml(placeText(r.to,r.end||path[path.length-1],false))}</p><div class="row"><button data-image="${i}">Save image</button><button data-del="${i}">Delete ride</button></div></div>`
+ }).join(''):'<p>No rides yet. Start one from the Ride tab.</p>';
+}
+$('list').onclick=async e=>{
+ const image=e.target.closest('[data-image]');
+ if(image){const ride=S.rides[+image.dataset.image];if(!ride)return;image.disabled=true;setLogMessage('Creating ride image…');try{await saveRideImage(ride);setLogMessage(native?'Image ready to save or share.':'Ride image downloaded.')}catch(err){setLogMessage(`Could not create or share the ride image: ${err.message}`)}finally{image.disabled=false}return}
+ const b=e.target.closest('[data-del]');if(!b)return;if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}S.rides.splice(+b.dataset.del,1);save();log()
+};
+function setLogMessage(text){$('logMsg').textContent=text;$('logMsg').hidden=!text}
+$('privacyMode').onchange=e=>{S.privacyMode=e.target.checked;save()};
+function health(){
+ const day=new Date().toDateString();$('water').textContent=(S.water[day]||0)+' ml';
+ const b=S.kg/(S.cm/100)**2;$('bmi').textContent=b>0&&isFinite(b)?'BMI: '+b.toFixed(1):'';
+ if(S.hr){const pc=Math.round(S.hr/(220-S.age)*100),z=pc<60?'very light':pc<70?'light':pc<80?'moderate':pc<90?'hard':'near maximum';$('zone').textContent=`${S.hr} bpm is ${pc}% of your estimated maximum (${z}).`}
+ draw();
+}
+const setHr=v=>{if(v>=30&&v<=230){S.hr=v;save();health()}else $('zone').textContent='Enter a number from 30 to 230.'};
+$('hrSave').onclick=()=>setHr(+$('hrIn').value);
+$('ble').onclick=async()=>{try{
+ const dev=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});
+ const g=await dev.gatt.connect(),c=await(await g.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+ c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;setHr(v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1))});
+ await c.startNotifications();$('zone').textContent='Sensor connected. Waiting for a reading…';
+}catch(e){$('zone').textContent='Could not connect. This needs a heart rate sensor and Chrome on Android or desktop. You can type your bpm instead.'}};
+$('drink').onclick=()=>{const d=new Date().toDateString();S.water[d]=(S.water[d]||0)+250;save();health()};
+for(const k of['kg','cm','age']){$(k).value=S[k];$(k).onchange=e=>{if(+e.target.value>0){S[k]=+e.target.value;save();health()}}}
+document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;for(const b of e.currentTarget.children)b.setAttribute('aria-current',b.dataset.t===t);for(const s of['ride','log','health'])$(s).hidden=s!==t;scrollTo(0,0);if(map&&t==='ride')map.invalidateSize()};
+// home screen icon made from the logo
+const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=180;c.getContext('2d').drawImage(img,0,0,180,180);for(const rel of['icon','apple-touch-icon']){const l=document.createElement('link');l.rel=rel;l.href=c.toDataURL();document.head.append(l)}};
+const svg=$('logo').cloneNode(true);svg.setAttribute('width',180);svg.setAttribute('height',180);
+img.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+if(native)$('ble').hidden=true;
+restore();log();health();locate();
+</script>
+</body>
+</html>
