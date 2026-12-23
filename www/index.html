@@ -50,10 +50,19 @@ polyline{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
 <header>
 <svg id="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Cykleng logo">
 <rect width="100" height="100" rx="24" fill="#ffd21e"/>
-<g fill="none" stroke="#101a2b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(52.5 50) scale(0.92) translate(-50 -50)">
+<g fill="none" stroke="#101a2b" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
 <circle cx="27" cy="66" r="17"/><circle cx="73" cy="66" r="17"/>
 <path d="M27 66L40 43H66L50 66H27M40 43L50 66M73 66L64 36Q77 30 76 42M36 36H46M40 43L38 36"/>
 <path d="M12 27H28M18 17H38"/>
+</g>
+<g transform="translate(22 50) rotate(-22)">
+<path d="M-11 0 C-10 -12, -2 -19, 3 -19 C8 -19, 10 -14, 11 0 Z" fill="#dc2626" stroke="#101a2b" stroke-width="2.1" stroke-linejoin="round"/>
+<path d="M3.2 -12.5 C5.6 -10.5, 7.2 -7.2, 7.8 -3.5" fill="none" stroke="#fca5a5" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M-1 -17 C-8 -18, -14 -13, -16 -6 C-12 -8, -8 -7, -6 -4 C-5 -9, -2 -13, 2 -14 Z" fill="#c81e1e" stroke="#101a2b" stroke-width="2.1" stroke-linejoin="round"/>
+<rect x="-13" y="-2" width="26" height="6.8" rx="3.4" fill="#ffffff" stroke="#101a2b" stroke-width="2.1"/>
+<circle cx="-16" cy="-5" r="3.9" fill="#ffffff" stroke="#101a2b" stroke-width="2.1"/>
+</g>
 </g></svg>
 Cykleng
 </header>
@@ -369,6 +378,34 @@ function canvasText(ctx,text,x,y,maxWidth,lineHeight,maxLines){
 function imageBlob(canvas){
  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('The browser could not encode the PNG.')),'image/png'));
 }
+function mercatorX(lon,z){return(lon+180)/360*256*Math.pow(2,z)}
+function mercatorY(lat,z){
+ const c=Math.max(-85.05112878,Math.min(85.05112878,lat))*Math.PI/180;
+ return(1-Math.log(Math.tan(c)+1/Math.cos(c))/Math.PI)/2*256*Math.pow(2,z);
+}
+function loadMapTile(z,x,y,timeoutMs=7000){
+ return new Promise(resolve=>{
+  const img=new Image();
+  let done=false;
+  const finish=ok=>{if(done)return;done=true;clearTimeout(timer);resolve(ok?img:null)};
+  const timer=setTimeout(()=>finish(false),timeoutMs);
+  img.crossOrigin='anonymous';
+  img.onload=()=>finish(true);
+  img.onerror=()=>finish(false);
+  img.src=`https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+ });
+}
+function drawRoundedRect(ctx,x,y,w,h,r){
+ ctx.beginPath();
+ ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function drawFallbackMapGrid(ctx,mapBox){
+ ctx.fillStyle='#eef2f6';ctx.fillRect(mapBox.x,mapBox.y,mapBox.w,mapBox.h);
+ ctx.strokeStyle='#dce3ec';ctx.lineWidth=2;
+ for(let x=mapBox.x+64;x<mapBox.x+mapBox.w;x+=64){ctx.beginPath();ctx.moveTo(x,mapBox.y);ctx.lineTo(x,mapBox.y+mapBox.h);ctx.stroke()}
+ for(let y=mapBox.y+64;y<mapBox.y+mapBox.h;y+=64){ctx.beginPath();ctx.moveTo(mapBox.x,y);ctx.lineTo(mapBox.x+mapBox.w,y);ctx.stroke()}
+}
 async function saveRideImage(ride){
  const canvas=document.createElement('canvas');
  canvas.width=1080;canvas.height=1920;
@@ -382,43 +419,93 @@ async function saveRideImage(ride){
  const logoReady=new Promise((resolve,reject)=>{logo.onload=resolve;logo.onerror=()=>reject(new Error('Could not load the Cykleng logo.'))});
  logo.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(logoSvg)}`;
  await logoReady;
- ctx.drawImage(logo,88,88,150,150);
- ctx.fillStyle='#eef2f8';ctx.font='800 68px system-ui, sans-serif';ctx.fillText('Cykleng',270,160);
- ctx.fillStyle='#9aa6ba';ctx.font='32px system-ui, sans-serif';
- ctx.fillText(new Date(ride.at).toLocaleDateString([],{dateStyle:'long'}),270,218);
+ ctx.drawImage(logo,88,78,144,144);
+ ctx.fillStyle='#eef2f8';ctx.font='800 66px system-ui, sans-serif';ctx.fillText('Cykleng',260,152);
+ ctx.fillStyle='#9aa6ba';ctx.font='31px system-ui, sans-serif';
+ ctx.fillText(new Date(ride.at).toLocaleDateString([],{dateStyle:'long'}),260,206);
  const privateImage=!!S.privacyMode;
  const fromPoint=ride.start||(ride.path&&ride.path[0]),toPoint=ride.end||(ride.path&&ride.path[ride.path.length-1]);
  const fromLabel=placeText(ride.from,fromPoint,privateImage),toLabel=placeText(ride.to,toPoint,privateImage);
  function locationBlock(label,value,y){
-  ctx.fillStyle='#26344a';ctx.fillRect(88,y,904,184);
-  ctx.fillStyle='#ffd21e';ctx.font='700 27px system-ui, sans-serif';ctx.fillText(label.toUpperCase(),120,y+48);
-  ctx.fillStyle='#eef2f8';ctx.font='600 40px system-ui, sans-serif';canvasText(ctx,value,120,y+108,824,48,2);
+  ctx.fillStyle='#26344a';drawRoundedRect(ctx,88,y,904,148,18);ctx.fill();
+  ctx.fillStyle='#ffd21e';ctx.font='700 24px system-ui, sans-serif';ctx.fillText(label.toUpperCase(),120,y+44);
+  ctx.fillStyle='#eef2f8';ctx.font='600 36px system-ui, sans-serif';canvasText(ctx,value,120,y+96,840,42,2);
  }
- locationBlock('From',fromLabel,290);
- locationBlock('To',toLabel,500);
- ctx.fillStyle='#eef2f8';ctx.font='700 34px system-ui, sans-serif';ctx.fillText('YOUR ROUTE',88,780);
- const mapBox={x:88,y:810,w:904,h:520};
- ctx.fillStyle='#f4f6f8';ctx.fillRect(mapBox.x,mapBox.y,mapBox.w,mapBox.h);
+ locationBlock('From',fromLabel,262);
+ locationBlock('To',toLabel,428);
+ ctx.fillStyle='#eef2f8';ctx.font='700 30px system-ui, sans-serif';ctx.fillText('YOUR ROUTE',88,622);
+ const mapBox={x:88,y:646,w:904,h:720};
  const source=Array.isArray(ride.path)?ride.path:[];
  const routePath=privateImage?trimRoute(source,200):source;
+ ctx.save();
+ drawRoundedRect(ctx,mapBox.x,mapBox.y,mapBox.w,mapBox.h,22);
+ ctx.clip();
+ drawFallbackMapGrid(ctx,mapBox);
  if(routePath.length>1){
-  const avgLat=routePath.reduce((sum,p)=>sum+p[0],0)/routePath.length,cos=Math.max(.01,Math.cos(avgLat*Math.PI/180));
-  const xs=routePath.map(p=>p[1]*cos),ys=routePath.map(p=>-p[0]);
-  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-  const pad=52,scale=Math.min((mapBox.w-2*pad)/(maxX-minX||1e-8),(mapBox.h-2*pad)/(maxY-minY||1e-8));
-  const pts=routePath.map((p,i)=>[mapBox.x+(mapBox.w-(maxX-minX)*scale)/2+(xs[i]-minX)*scale,mapBox.y+(mapBox.h-(maxY-minY)*scale)/2+(ys[i]-minY)*scale]);
-  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
-  ctx.strokeStyle='#101a2b';ctx.lineWidth=18;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
-  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
-  ctx.strokeStyle='#ffd21e';ctx.lineWidth=10;ctx.stroke();
-  for(const [point,color] of [[pts[0],'#21a366'],[pts[pts.length-1],'#e53935']]){
-   ctx.beginPath();ctx.arc(point[0],point[1],19,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
-   ctx.lineWidth=5;ctx.strokeStyle='#fff';ctx.stroke();
+  const lats=routePath.map(p=>p[0]),lons=routePath.map(p=>p[1]);
+  const minLat=Math.min(...lats),maxLat=Math.max(...lats),minLon=Math.min(...lons),maxLon=Math.max(...lons);
+  const pad=72,fitW=mapBox.w-2*pad,fitH=mapBox.h-2*pad;
+  let zoom=16;
+  const span=Math.max(Math.abs(maxLat-minLat),Math.abs(maxLon-minLon));
+  if(span>0.0002){
+   zoom=2;
+   for(let z=17;z>=2;z--){
+    const w=Math.abs(mercatorX(maxLon,z)-mercatorX(minLon,z));
+    const h=Math.abs(mercatorY(minLat,z)-mercatorY(maxLat,z));
+    if(w<=fitW&&h<=fitH){zoom=z;break}
+   }
   }
+  const wxList=routePath.map(p=>mercatorX(p[1],zoom)),wyList=routePath.map(p=>mercatorY(p[0],zoom));
+  const centerX=(Math.min(...wxList)+Math.max(...wxList))/2;
+  const centerY=(Math.min(...wyList)+Math.max(...wyList))/2;
+  const maxTile=Math.pow(2,zoom);
+  const originX=centerX-mapBox.w/2,originY=centerY-mapBox.h/2;
+  const txMin=Math.floor(originX/256),txMax=Math.floor((originX+mapBox.w)/256);
+  const tyMin=Math.max(0,Math.floor(originY/256)),tyMax=Math.min(maxTile-1,Math.floor((originY+mapBox.h)/256));
+  const tileJobs=[];
+  for(let ty=tyMin;ty<=tyMax;ty++){
+   for(let tx=txMin;tx<=txMax;tx++){
+    if(tileJobs.length>=25)break;
+    const wrappedX=((tx%maxTile)+maxTile)%maxTile;
+    tileJobs.push({tx,ty,promise:loadMapTile(zoom,wrappedX,ty)});
+   }
+  }
+  const loaded=await Promise.all(tileJobs.map(j=>j.promise));
+  let loadedCount=0;
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
+  tileJobs.forEach((j,i)=>{
+   const img=loaded[i];
+   if(!img)return;
+   loadedCount++;
+   ctx.drawImage(img,Math.round(mapBox.x+j.tx*256-originX),Math.round(mapBox.y+j.ty*256-originY),256,256);
+  });
+  const pts=routePath.map((p,i)=>[mapBox.x+mapBox.w/2+(wxList[i]-centerX),mapBox.y+mapBox.h/2+(wyList[i]-centerY)]);
+  const trace=()=>{ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]))};
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.save();ctx.shadowColor='rgba(16,26,43,0.45)';ctx.shadowBlur=12;ctx.shadowOffsetY=3;
+  trace();ctx.strokeStyle='#101a2b';ctx.lineWidth=16;ctx.stroke();ctx.restore();
+  trace();ctx.strokeStyle='#ffffff';ctx.lineWidth=11;ctx.stroke();
+  trace();ctx.strokeStyle='#ff5a1f';ctx.lineWidth=7.5;ctx.stroke();
+  for(const [point,color] of [[pts[0],'#21a366'],[pts[pts.length-1],'#e53935']]){
+   ctx.beginPath();ctx.arc(point[0],point[1],18,0,Math.PI*2);ctx.fillStyle='#101a2b';ctx.fill();
+   ctx.beginPath();ctx.arc(point[0],point[1],14,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+   ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();
+  }
+  // Map attribution badge
+  const badge=loadedCount?'© OpenStreetMap contributors':'Offline map preview';
+  ctx.font='600 20px system-ui, sans-serif';
+  const bw=ctx.measureText(badge).width+24;
+  ctx.fillStyle='rgba(255,255,255,0.88)';
+  drawRoundedRect(ctx,mapBox.x+mapBox.w-bw-14,mapBox.y+mapBox.h-44,bw,30,8);ctx.fill();
+  ctx.fillStyle='#101a2b';ctx.fillText(badge,mapBox.x+mapBox.w-bw-2,mapBox.y+mapBox.h-22);
  }else{
-  ctx.fillStyle='#5b6678';ctx.font='30px system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('Route data unavailable',540,1080);ctx.textAlign='left';
+  ctx.fillStyle='#5b6678';ctx.font='30px system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('Route data unavailable',540,mapBox.y+mapBox.h/2+10);ctx.textAlign='left';
  }
- if(privateImage){ctx.fillStyle='#5b6678';ctx.font='23px system-ui, sans-serif';ctx.fillText('First and last 200 m hidden; markers shifted inward.',88,1362)}
+ ctx.restore();
+ drawRoundedRect(ctx,mapBox.x,mapBox.y,mapBox.w,mapBox.h,22);
+ ctx.strokeStyle='#344563';ctx.lineWidth=3;ctx.stroke();
+ if(privateImage){ctx.fillStyle='#9aa6ba';ctx.font='22px system-ui, sans-serif';ctx.fillText('First and last 200 m hidden; markers shifted inward.',88,1398)}
  const metrics=[
   ['DISTANCE',`${Number(ride.d||0).toFixed(2)} km`],
   ['TIME',clock(ride.t||0)],
@@ -426,12 +513,12 @@ async function saveRideImage(ride){
   ['TOP SPEED',`${Number(ride.max||0).toFixed(1)} km/h`]
  ];
  metrics.forEach(([label,value],i)=>{
-  const x=88+(i%2)*462,y=1410+Math.floor(i/2)*182;
-  ctx.fillStyle='#26344a';ctx.fillRect(x,y,442,154);
-  ctx.fillStyle='#9aa6ba';ctx.font='700 24px system-ui, sans-serif';ctx.fillText(label,x+28,y+46);
-  ctx.fillStyle='#eef2f8';ctx.font='700 42px system-ui, sans-serif';ctx.fillText(value,x+28,y+108);
+  const x=88+(i%2)*462,y=1432+Math.floor(i/2)*168;
+  ctx.fillStyle='#26344a';drawRoundedRect(ctx,x,y,442,148,18);ctx.fill();
+  ctx.fillStyle='#9aa6ba';ctx.font='700 24px system-ui, sans-serif';ctx.fillText(label,x+28,y+44);
+  ctx.fillStyle='#eef2f8';ctx.font='700 42px system-ui, sans-serif';ctx.fillText(value,x+28,y+106);
  });
- ctx.fillStyle='#9aa6ba';ctx.font='20px system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('Place data © OpenStreetMap contributors · Geoapify',540,1790);ctx.fillText('Ride recorded with Cykleng',540,1830);ctx.textAlign='left';
+ ctx.fillStyle='#9aa6ba';ctx.font='20px system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('Map & place data © OpenStreetMap contributors · Geoapify',540,1796);ctx.fillText('Ride recorded with Cykleng',540,1834);ctx.textAlign='left';
  const blob=await imageBlob(canvas),filename=`cykleng-ride-${ride.at||Date.now()}.png`;
  if(!native){
   const url=URL.createObjectURL(blob),link=document.createElement('a');
