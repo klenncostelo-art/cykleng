@@ -73,7 +73,7 @@ Cykleng
 <div id="map" aria-label="Map of your location and route"></div>
 <div class="map-place" aria-live="polite"><span id="mapPlace">Locating place name…</span></div>
 </div>
-<p><small>Map data © OpenStreetMap contributors &amp; Esri. Place names by OpenStreetMap &amp; BigDataCloud.</small></p>
+<p><small>Map data © OpenStreetMap contributors. Place names by Geoapify / OpenStreetMap.</small></p>
 <button id="locate" style="width:100%">Show my location</button>
 <div class="card places" aria-live="polite">
 <p id="fromPlace">From: waiting for GPS</p>
@@ -185,7 +185,7 @@ if(window.L){
    else if(!tileWarned){tileWarned=true;say('Map pictures cannot load here. They need an internet connection.')}
   }).addTo(map);
  };
- addTiles('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}','abc');
+ addTiles('https://tile.openstreetmap.org/{z}/{x}/{y}.png','abc');
  line=L.polyline([],{color:'#ff5a1f',weight:5}).addTo(map);
  startDot=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#21a366',fillOpacity:1});
  dot=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#e53935',fillOpacity:1});
@@ -497,8 +497,6 @@ function loadMapTileUrl(url,timeoutMs=7000){
  });
 }
 async function loadMapTile(z,x,y,timeoutMs=7000){
- const esri=await loadMapTileUrl(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,timeoutMs);
- if(esri)return esri;
  return loadMapTileUrl(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`,timeoutMs);
 }
 function drawRoundedRect(ctx,x,y,w,h,r){
