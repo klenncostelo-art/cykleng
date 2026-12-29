@@ -32,7 +32,17 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);b
 nav button{flex:1;border:0}nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
 [hidden]{display:none!important}
 polyline{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
-#map{height:300px;border-radius:14px;overflow:hidden;position:relative;z-index:0;background:var(--line);margin-top:12px}
+#map{height:320px;border-radius:14px;overflow:hidden;position:relative;z-index:0;background:var(--line)}
+.map-wrap{position:relative;margin-top:12px}
+.map-place{position:absolute;top:10px;left:10px;right:10px;z-index:500;pointer-events:none;display:flex;justify-content:flex-start}
+.map-place span{background:rgba(16,26,43,.88);color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 8px rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.18)}
+.leaflet-tooltip.party-tip{position:absolute;background:rgba(16,26,43,.92);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:3px 7px;font:700 12px system-ui,sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.party-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.party-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer}
+.party-dot{width:12px;height:12px;border-radius:50%;flex:none;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+.modal{position:fixed;inset:0;z-index:1000;background:rgba(10,15,24,.78);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
+#vidPreview{width:100%;max-height:300px;object-fit:contain;border-radius:10px;background:#0e1420;margin-top:10px;display:block}
 .places p{margin:4px 0}
 .privacy{display:flex;align-items:flex-start;gap:8px}
 .privacy input{margin:2px 0}
@@ -49,27 +59,21 @@ polyline{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
 <main>
 <header>
 <svg id="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Cykleng logo">
-<rect width="100" height="100" rx="24" fill="#c81e1e"/>
-<g transform="translate(49 54) scale(0.86) translate(-50 -50)">
-<g fill="none" stroke="#ffffff" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+<rect width="100" height="100" rx="24" fill="#ffd21e"/>
+<g fill="none" stroke="#101a2b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
 <circle cx="27" cy="66" r="17"/><circle cx="73" cy="66" r="17"/>
 <path d="M27 66L40 43H66L50 66H27M40 43L50 66M73 66L64 36Q77 30 76 42M36 36H46M40 43L38 36"/>
 <path d="M12 27H28M18 17H38"/>
-</g>
-<g transform="translate(71.5 31) rotate(14)">
-<path d="M-11.5 0 C-10 -13, -2 -20.5, 3.5 -20.5 C8.5 -20.5, 11 -14.5, 11.5 0 Z" fill="#ef4444" stroke="#101a2b" stroke-width="2.4" stroke-linejoin="round"/>
-<path d="M3.8 -12.5 C6.2 -10, 7.6 -7, 8.2 -3.5" fill="none" stroke="#fecaca" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
-<path d="M0 -18 C-7.5 -19.5, -14.5 -14, -17 -6.5 C-13 -8.5, -9 -7.5, -6.5 -4.5 C-5.5 -9.5, -2.5 -13.5, 1.5 -15 Z" fill="#dc2626" stroke="#101a2b" stroke-width="2.4" stroke-linejoin="round"/>
-<rect x="-13.5" y="-2.2" width="27" height="7.2" rx="3.6" fill="#ffffff" stroke="#101a2b" stroke-width="2.4"/>
-<circle cx="-17.5" cy="-5" r="4.3" fill="#ffffff" stroke="#101a2b" stroke-width="2.4"/>
-</g>
 </g></svg>
 Cykleng
 </header>
 
 <section id="ride">
+<div class="map-wrap">
 <div id="map" aria-label="Map of your location and route"></div>
-<p><small>Map data © OpenStreetMap contributors. Place names by Geoapify / OpenStreetMap.</small></p>
+<div class="map-place" aria-live="polite"><span id="mapPlace">Locating place name…</span></div>
+</div>
+<p><small>Map data © OpenStreetMap contributors &amp; CARTO. Place names by Geoapify / OpenStreetMap.</small></p>
 <button id="locate" style="width:100%">Show my location</button>
 <div class="card places" aria-live="polite">
 <p id="fromPlace">From: waiting for GPS</p>
@@ -83,6 +87,26 @@ Cykleng
 <div class="row"><button class="go" id="start">Start ride</button><button id="stop" hidden>Finish and save</button></div>
 <button id="demo" style="width:100%">Try a demo ride</button>
 <p id="msg" role="status">Ready to ride.</p>
+<div class="card" id="partyCard">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+<h2 style="margin:0">Ride Party</h2>
+<small id="partyStatus" style="color:var(--mute)">Offline</small>
+</div>
+<p style="font-size:13px">Connect multiple devices to see each rider's live location and speed on the map.</p>
+<div class="row"><input id="partyName" placeholder="Your rider name" maxlength="20"></div>
+<div id="partyJoinUI">
+<div class="row"><button class="go" id="partyCreate">Create party</button></div>
+<div class="row"><input id="partyCodeIn" placeholder="Enter party code (e.g. CYK482)" maxlength="10" style="text-transform:uppercase"><button id="partyJoin">Join</button></div>
+</div>
+<div id="partyActiveUI" hidden>
+<div class="row" style="align-items:center">
+<div style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-align:center">Code: <b id="partyCodeOut"></b></div>
+<button id="partyShare">Share code</button>
+<button id="partyLeave">Leave</button>
+</div>
+<div class="party-list" id="partyList"></div>
+</div>
+</div>
 </section>
 
 <section id="log" hidden>
@@ -112,29 +136,69 @@ Cykleng
 </div>
 </section>
 </main>
+<div id="videoModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="vidTitle">
+<div class="modal-card">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<h2 id="vidTitle" style="margin:0">Create Ride Video</h2>
+<button id="vidClose" style="padding:6px 12px">Close</button>
+</div>
+<p style="font-size:13px">Export a Strava-style vertical video with your route &amp; stats, or overlay stats onto your own ride video or photo.</p>
+<div class="row">
+<button class="go" id="vidMapBtn">Animated Map Video</button>
+</div>
+<div class="row">
+<label style="display:block;width:100%">
+<span style="display:block;text-align:center;padding:12px;border:1px solid var(--line);border-radius:10px;font-weight:700;cursor:pointer;background:var(--bg)">Overlay on My Video / Photo</span>
+<input id="vidMediaIn" type="file" accept="video/*,image/*" hidden>
+</label>
+</div>
+<canvas id="vidPreview" width="720" height="1280" hidden></canvas>
+<p id="vidStatus" role="status" style="font-size:13px;margin-top:8px"></p>
+</div>
+</div>
 <nav><button data-t="ride" aria-current="true">Ride</button><button data-t="log">Activities</button><button data-t="health">Health</button></nav>
 
 <script src="capacitor.js"></script>
 <script src="leaflet.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let S={rides:[],kg:65,cm:165,age:30,water:{},hr:0,geocodes:{},privacyMode:false};
+let S={rides:[],kg:65,cm:165,age:30,water:{},hr:0,geocodes:{},privacyMode:false,riderName:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem('cykleng')))}catch(e){}
 const save=()=>{try{localStorage.setItem('cykleng',JSON.stringify(S));return true}catch(e){$('msg').textContent='This browser could not save your data.';return false}};
 const clock=s=>{s=Math.floor(s);const h=s/3600|0,m=s%3600/60|0,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 const say=t=>$('msg').textContent=t;
 let R=null,lastMapRide=null,running=false,last=null,watch=null,tick=0,prev=0,fixAt=0,speed=0,demo=false,lock=null;
 
-let map,dot,startDot,line,here=null,follow=true,tileWarned=false;
+let map,dot,startDot,line,here=null,follow=true,tileWarned=false,tileLayer=null,usedOsmFallback=false;
 if(window.L){
  map=L.map('map',{zoomControl:false,attributionControl:false}).setView([12.8,121.8],5);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).on('tileerror',()=>{if(!tileWarned){tileWarned=true;say('Map pictures cannot load here. They need the app on your own https website and an internet connection.')}}).addTo(map);
+ const addTiles=(url,sub)=>{
+  if(tileLayer)map.removeLayer(tileLayer);
+  tileLayer=L.tileLayer(url,{maxZoom:19,subdomains:sub||'abc'}).on('tileerror',()=>{
+   if(!usedOsmFallback){usedOsmFallback=true;addTiles('https://tile.openstreetmap.org/{z}/{x}/{y}.png','abc')}
+   else if(!tileWarned){tileWarned=true;say('Map pictures cannot load here. They need an internet connection.')}
+  }).addTo(map);
+ };
+ addTiles('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png','abcd');
  line=L.polyline([],{color:'#ff5a1f',weight:5}).addTo(map);
  startDot=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#21a366',fillOpacity:1});
  dot=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#e53935',fillOpacity:1});
  map.on('dragstart',()=>follow=false);
 }
-function show(pt){here=pt;if(!map)return;dot.setLatLng(pt).addTo(map);if(follow)map.setView(pt,Math.max(map.getZoom(),16),{animate:false})}
+let lastMapPlaceAt=0,lastMapPlacePt=null;
+async function updateMapPlace(pt){
+ if(!pt)return;
+ const now=Date.now();
+ if(lastMapPlacePt&&now-lastMapPlaceAt<45000&&km(lastMapPlacePt,pt)<0.25)return;
+ lastMapPlaceAt=now;lastMapPlacePt=pt.slice();
+ try{
+  const p=await reverseGeocode(pt);
+  $('mapPlace').textContent='📍 '+(p.full||coordinateLabel(pt));
+ }catch(e){
+  $('mapPlace').textContent='📍 '+coordinateLabel(pt);
+ }
+}
+function show(pt){here=pt;if(map){dot.setLatLng(pt).addTo(map);if(follow)map.setView(pt,Math.max(map.getZoom(),16),{animate:false})}void updateMapPlace(pt)}
 const native=!!(window.capacitorExports&&capacitorExports.Capacitor.isNativePlatform());
 const BG=native?capacitorExports.registerPlugin('BackgroundGeolocation'):null;
 const Filesystem=native?capacitorExports.registerPlugin('Filesystem'):null;
@@ -182,15 +246,24 @@ async function reverseGeocode(pt){
  const key=geoKey(pt),cached=S.geocodes&&S.geocodes[key];
  if(cached)return cached;
  if(geocodeInFlight.has(key))return geocodeInFlight.get(key);
- if(!GEOCODER_API_KEY||GEOCODER_API_KEY.includes('PASTE_'))throw new Error('Add a Geoapify API key to www/index.html to enable place names.');
  const request=(async()=>{
-  const url=new URL('https://api.geoapify.com/v1/geocode/reverse');
-  url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'json',limit:'1',lang:'en',apiKey:GEOCODER_API_KEY});
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
   try{
-   const response=await fetch(url,{signal:controller.signal});
-   if(!response.ok)throw new Error(`Reverse geocoding failed (${response.status}).`);
-   const data=await response.json(),result=data.results&&data.results[0];
+   let result=null;
+   if(GEOCODER_API_KEY&&!GEOCODER_API_KEY.includes('PASTE_')){
+    const url=new URL('https://api.geoapify.com/v1/geocode/reverse');
+    url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'json',limit:'1',lang:'en',apiKey:GEOCODER_API_KEY});
+    const response=await fetch(url,{signal:controller.signal});
+    if(response.ok){const data=await response.json();result=data.results&&data.results[0]}
+   }
+   if(!result){
+    const url=new URL('https://nominatim.openstreetmap.org/reverse');
+    url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'jsonv2',zoom:'16',addressdetails:'1','accept-language':'en'});
+    const response=await fetch(url,{signal:controller.signal});
+    if(!response.ok)throw new Error(`Reverse geocoding failed (${response.status}).`);
+    const data=await response.json();
+    result=data&&data.address?data.address:null;
+   }
    if(!result)throw new Error('No place name was found for this location.');
    const place=normalizedPlace(result);
    S.geocodes=S.geocodes||{};
@@ -211,7 +284,7 @@ function placeText(place,pt,cityOnly){
 function setPlaceText(kind,place,pt){
  const label=placeText(place,pt,false);
  if(kind==='from')$('fromPlace').textContent=`From: ${label}`;
- if(kind==='now')$('nowPlace').textContent=`Now: ${label}`;
+ if(kind==='now'){$('nowPlace').textContent=`Now: ${label}`;if(place&&place.full)$('mapPlace').textContent=`📍 ${place.full}`}
 }
 async function resolveRidePlace(ride,kind,pt){
  ride[kind==='from'?'start':'end']=pt.slice();
@@ -246,7 +319,7 @@ function setSpeed(v){speed=Number.isFinite(v)&&v>=1.5?v:0;if(R&&speed>R.max&&spe
 function onPos(p){
  const c=p.coords;
  if(!demo)show([c.latitude,c.longitude]);
- if(!running||demo){if(!running)say('Location found. Ready to ride.');return}
+ if(!running||demo){if(!running){say('Location found. Ready to ride.');partyPublish([c.latitude,c.longitude],0)}return}
  if(c.accuracy>30){say('Weak GPS signal. Move to open sky.');return}
  const pt=[c.latitude,c.longitude],now=p.timestamp;fixAt=Date.now();say('GPS is tracking.');
  if(!R.start){last={pt,now};R.path.push(pt);void resolveRidePlace(R,'from',pt);void resolveRidePlace(R,'now',pt);lastCurrentGeocodeAt=Date.now();showMapRide(R);return}
@@ -257,11 +330,11 @@ function onPos(p){
  R.end=pt;
  if(Date.now()-lastCurrentGeocodeAt>=60000){lastCurrentGeocodeAt=Date.now();void resolveRidePlace(R,'now',pt)}
  if(d>.005){if(speed)R.d+=d;R.path.push(pt);last={pt,now}}
- showMapRide(R);keep();
+ showMapRide(R);keep();partyPublish(pt,speed);
 }
 function loop(){
  const now=Date.now(),dt=(now-prev)/1000;prev=now;R.t+=dt;
- if(demo){setSpeed(22+Math.sin(R.t/6)*6);R.d+=speed*dt/3600;const a=R.t/40;const q=[10.74+Math.sin(a)*.005,122.97+Math.cos(a)*.008];R.path.push(q);show(q)}
+ if(demo){setSpeed(22+Math.sin(R.t/6)*6);R.d+=speed*dt/3600;const a=R.t/40;const q=[10.74+Math.sin(a)*.005,122.97+Math.cos(a)*.008];R.path.push(q);show(q);partyPublish(q,speed)}
  else if(now-fixAt>6000)speed=0;
  const met=speed<1.5?1:speed<16?4:speed<19?6.8:speed<22?8:speed<25?10:12;
  R.cal+=met*S.kg*dt/3600;draw();keep();
@@ -383,7 +456,7 @@ function mercatorY(lat,z){
  const c=Math.max(-85.05112878,Math.min(85.05112878,lat))*Math.PI/180;
  return(1-Math.log(Math.tan(c)+1/Math.cos(c))/Math.PI)/2*256*Math.pow(2,z);
 }
-function loadMapTile(z,x,y,timeoutMs=7000){
+function loadMapTileUrl(url,timeoutMs=7000){
  return new Promise(resolve=>{
   const img=new Image();
   let done=false;
@@ -392,8 +465,13 @@ function loadMapTile(z,x,y,timeoutMs=7000){
   img.crossOrigin='anonymous';
   img.onload=()=>finish(true);
   img.onerror=()=>finish(false);
-  img.src=`https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+  img.src=url;
  });
+}
+async function loadMapTile(z,x,y,timeoutMs=7000){
+ const carto=await loadMapTileUrl(`https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png`,timeoutMs);
+ if(carto)return carto;
+ return loadMapTileUrl(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`,timeoutMs);
 }
 function drawRoundedRect(ctx,x,y,w,h,r){
  ctx.beginPath();
@@ -540,12 +618,14 @@ function log(){
  $('privacyMode').checked=!!S.privacyMode;
  $('list').innerHTML=S.rides.length?S.rides.map((r,i)=>{
   const path=Array.isArray(r.path)?r.path:[];
-  return`<div class="card"><b>${r.demo?'Demo ride':'Ride'}, ${new Date(r.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</b>${route(path)}<p>${r.d.toFixed(2)} km in ${clock(r.t)}. Average ${(r.t?r.d/r.t*3600:0).toFixed(1)}, top ${r.max.toFixed(1)} km/h. About ${Math.round(r.cal)} kcal.</p><p>From: ${escapeHtml(placeText(r.from,r.start||path[0],false))}</p><p>To: ${escapeHtml(placeText(r.to,r.end||path[path.length-1],false))}</p><div class="row"><button data-image="${i}">Save image</button><button data-del="${i}">Delete ride</button></div></div>`
+  return`<div class="card"><b>${r.demo?'Demo ride':'Ride'}, ${new Date(r.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</b>${route(path)}<p>${r.d.toFixed(2)} km in ${clock(r.t)}. Average ${(r.t?r.d/r.t*3600:0).toFixed(1)}, top ${r.max.toFixed(1)} km/h. About ${Math.round(r.cal)} kcal.</p><p>From: ${escapeHtml(placeText(r.from,r.start||path[0],false))}</p><p>To: ${escapeHtml(placeText(r.to,r.end||path[path.length-1],false))}</p><div class="row"><button data-image="${i}">Save image</button><button data-video="${i}">Save video</button><button data-del="${i}">Delete ride</button></div></div>`
  }).join(''):'<p>No rides yet. Start one from the Ride tab.</p>';
 }
 $('list').onclick=async e=>{
  const image=e.target.closest('[data-image]');
  if(image){const ride=S.rides[+image.dataset.image];if(!ride)return;image.disabled=true;setLogMessage('Creating ride image…');try{await saveRideImage(ride);setLogMessage(native?'Image ready to save or share.':'Ride image downloaded.')}catch(err){setLogMessage(`Could not create or share the ride image: ${err.message}`)}finally{image.disabled=false}return}
+ const video=e.target.closest('[data-video]');
+ if(video){const ride=S.rides[+video.dataset.video];if(ride)openVideoModal(ride);return}
  const b=e.target.closest('[data-del]');if(!b)return;if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';return}S.rides.splice(+b.dataset.del,1);save();log()
 };
 function setLogMessage(text){$('logMsg').textContent=text;$('logMsg').hidden=!text}
@@ -572,6 +652,349 @@ const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c
 const svg=$('logo').cloneNode(true);svg.setAttribute('width',180);svg.setAttribute('height',180);
 img.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
 if(native)$('ble').hidden=true;
+// --- Ride Party (MQTT over WebSockets) ---
+const PARTY_BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const PARTY_COLORS=['#2563eb','#16a34a','#9333ea','#db2777','#0891b2','#ea580c'];
+const myPeerId=Math.random().toString(36).slice(2,10);
+const myColor=PARTY_COLORS[myPeerId.charCodeAt(0)%PARTY_COLORS.length];
+let partyCode='',partyWs=null,partyPeers={},partyMarkers={},partyLastPub=0,partyPingTimer=null,partyBrokerIdx=0;
+const te=new TextEncoder(),td=new TextDecoder();
+const mqttStr=s=>{const b=te.encode(s);return[b.length>>8,b.length&255,...b]};
+const mqttLen=n=>{const o=[];do{let d=n%128;n=n>>7;if(n>0)d|=128;o.push(d)}while(n>0);return o};
+const mqttPkt=(t,b)=>new Uint8Array([t,...mqttLen(b.length),...b]);
+const mqttConnectPkt=id=>mqttPkt(0x10,[...mqttStr('MQTT'),4,0x02,0,30,...mqttStr(id)]);
+const mqttSubPkt=topic=>mqttPkt(0x82,[0,1,...mqttStr(topic),0]);
+const mqttPubPkt=(topic,msg)=>mqttPkt(0x30,[...mqttStr(topic),...te.encode(msg)]);
+const partyRiderName=()=>($('partyName').value||S.riderName||('Rider-'+myPeerId.slice(0,4))).trim();
+$('partyName').value=S.riderName||'';
+$('partyName').onchange=e=>{S.riderName=e.target.value.trim();save();if(here)partyPublish(here,speed,true)};
+
+function updatePartyUI(){
+ const active=!!partyCode;
+ $('partyJoinUI').hidden=active;
+ $('partyActiveUI').hidden=!active;
+ $('partyCodeOut').textContent=partyCode;
+ const now=Date.now();
+ for(const id of Object.keys(partyPeers)){
+  if(now-partyPeers[id].seen>35000){
+   if(partyMarkers[id]&&map)map.removeLayer(partyMarkers[id]);
+   delete partyMarkers[id];delete partyPeers[id];
+  }
+ }
+ const list=Object.values(partyPeers);
+ if(active&&partyWs&&partyWs.readyState===1){
+  $('partyStatus').textContent=`Connected · ${list.length+1} rider${list.length?'s':''}`;
+ }else if(active){
+  $('partyStatus').textContent='Connecting…';
+ }else{
+  $('partyStatus').textContent='Offline';
+ }
+ $('partyList').innerHTML=list.length?list.map(p=>{
+  const dist=here?km(here,[p.lat,p.lon]).toFixed(2)+' km away':'';
+  const ago=Math.max(0,Math.round((now-p.seen)/1000));
+  return`<div class="party-row" data-peer="${escapeHtml(p.id)}"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="party-dot" style="background:${escapeHtml(p.color||'#2563eb')}"></span><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</b></div><span style="font-size:13px;color:var(--mute);white-space:nowrap">${Number(p.speed||0).toFixed(1)} km/h${dist?' · '+dist:''} · ${ago<5?'live':ago+'s'}</span></div>`;
+ }).join(''):'<p style="font-size:13px;margin:4px 0">Share the code with friends so they can join this ride.</p>';
+}
+
+$('partyList').onclick=e=>{
+ const row=e.target.closest('[data-peer]');
+ if(!row)return;
+ const p=partyPeers[row.dataset.peer];
+ if(p&&map){follow=false;map.setView([p.lat,p.lon],Math.max(map.getZoom(),16))}
+};
+
+function handlePartyMsg(payloadText){
+ try{
+  const d=JSON.parse(payloadText);
+  if(!d||d.id===myPeerId)return;
+  if(d.left){
+   if(partyMarkers[d.id]&&map)map.removeLayer(partyMarkers[d.id]);
+   delete partyMarkers[d.id];delete partyPeers[d.id];updatePartyUI();return;
+  }
+  if(!Number.isFinite(d.lat)||!Number.isFinite(d.lon))return;
+  partyPeers[d.id]={...d,seen:Date.now()};
+  if(map){
+   const label=`${d.name||'Rider'} · ${Number(d.speed||0).toFixed(1)} km/h`;
+   if(!partyMarkers[d.id]){
+    partyMarkers[d.id]=L.circleMarker([d.lat,d.lon],{radius:8,color:'#fff',weight:3,fillColor:d.color||'#2563eb',fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-8],className:'party-tip'}).addTo(map);
+   }else{
+    partyMarkers[d.id].setLatLng([d.lat,d.lon]).setTooltipContent(label);
+   }
+  }
+  updatePartyUI();
+ }catch(e){}
+}
+
+function connectParty(code){
+ disconnectParty(false);
+ partyCode=code.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10);
+ if(!partyCode)return;
+ updatePartyUI();
+ const url=PARTY_BROKERS[partyBrokerIdx%PARTY_BROKERS.length];
+ const ws=new WebSocket(url,'mqtt');
+ ws.binaryType='arraybuffer';
+ partyWs=ws;
+ ws.onopen=()=>{ws.send(mqttConnectPkt('cykleng-'+myPeerId+'-'+Date.now().toString(36)))};
+ ws.onmessage=ev=>{
+  const buf=new Uint8Array(ev.data);
+  let i=0;
+  while(i<buf.length){
+   const type=buf[i++]&0xF0;
+   let mult=1,len=0,b=0;
+   do{if(i>=buf.length)return;b=buf[i++];len+=(b&127)*mult;mult*=128}while(b&128);
+   const end=Math.min(buf.length,i+len);
+   if(type===0x20){
+    ws.send(mqttSubPkt(`cykleng/party/${partyCode}/+`));
+    updatePartyUI();
+    if(here)partyPublish(here,speed,true);
+   }else if(type===0x30&&end-i>=2){
+    const tlen=(buf[i]<<8)|buf[i+1];
+    const payStart=i+2+tlen;
+    if(payStart<=end)handlePartyMsg(td.decode(buf.subarray(payStart,end)));
+   }
+   i=end;
+  }
+ };
+ ws.onerror=()=>{partyBrokerIdx++;if(partyCode&&partyWs===ws)$('partyStatus').textContent='Connection issue. Retrying…'};
+ ws.onclose=()=>{if(partyCode&&partyWs===ws)setTimeout(()=>{if(partyCode)connectParty(partyCode)},3000)};
+ clearInterval(partyPingTimer);
+ partyPingTimer=setInterval(()=>{
+  if(partyWs&&partyWs.readyState===1)partyWs.send(new Uint8Array([0xC0,0x00]));
+  updatePartyUI();
+ },10000);
+}
+
+function disconnectParty(clearCode=true){
+ if(partyWs&&partyWs.readyState===1&&partyCode){
+  try{partyWs.send(mqttPubPkt(`cykleng/party/${partyCode}/${myPeerId}`,JSON.stringify({id:myPeerId,left:true})))}catch(e){}
+ }
+ clearInterval(partyPingTimer);partyPingTimer=null;
+ const ws=partyWs;partyWs=null;
+ if(ws){try{ws.onclose=null;ws.close()}catch(e){}}
+ if(clearCode){
+  partyCode='';
+  for(const id of Object.keys(partyMarkers))if(map)map.removeLayer(partyMarkers[id]);
+  partyMarkers={};partyPeers={};updatePartyUI();
+ }
+}
+
+function partyPublish(pt,spd,force=false){
+ if(!partyCode||!partyWs||partyWs.readyState!==1||!pt)return;
+ const now=Date.now();
+ if(!force&&now-partyLastPub<2000)return;
+ partyLastPub=now;
+ const payload=JSON.stringify({id:myPeerId,name:partyRiderName(),lat:pt[0],lon:pt[1],speed:Number(spd||0),color:myColor,ts:now});
+ try{partyWs.send(mqttPubPkt(`cykleng/party/${partyCode}/${myPeerId}`,payload))}catch(e){}
+}
+
+$('partyCreate').onclick=()=>{
+ const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+ let code='CYK';
+ for(let i=0;i<3;i++)code+=chars[Math.floor(Math.random()*chars.length)];
+ connectParty(code);
+};
+$('partyJoin').onclick=()=>{
+ const code=$('partyCodeIn').value.trim().toUpperCase();
+ if(code.length<3){$('partyStatus').textContent='Enter a valid party code.';return}
+ connectParty(code);
+};
+$('partyLeave').onclick=()=>disconnectParty(true);
+$('partyShare').onclick=async()=>{
+ if(!partyCode)return;
+ const txt=`Join my Cykleng Ride Party! Code: ${partyCode}`;
+ if(Share){try{await Share.share({title:'Cykleng Ride Party',text:txt});return}catch(e){}}
+ if(navigator.share){try{await navigator.share({title:'Cykleng Ride Party',text:txt});return}catch(e){}}
+ try{await navigator.clipboard.writeText(partyCode);$('partyStatus').textContent=`Copied code ${partyCode}`}catch(e){$('partyStatus').textContent=txt}
+};
+
+// --- Save Video (Strava-style Animated Map & Media Overlay) ---
+let activeVideoRide=null,videoBusy=false;
+function openVideoModal(ride){
+ activeVideoRide=ride;
+ $('vidPreview').hidden=true;
+ $('vidStatus').textContent='';
+ $('videoModal').hidden=false;
+}
+$('vidClose').onclick=()=>{if(!videoBusy)$('videoModal').hidden=true};
+function pickVideoMime(){
+ if(typeof MediaRecorder==='undefined')return null;
+ const types=[['video/mp4;codecs=avc1','mp4'],['video/mp4','mp4'],['video/webm;codecs=vp9','webm'],['video/webm;codecs=vp8','webm'],['video/webm','webm']];
+ for(const [mime,ext] of types)if(MediaRecorder.isTypeSupported(mime))return{mime,ext};
+ return null;
+}
+async function saveVideoBlob(blob,ride,ext){
+ const filename=`cykleng-ride-${ride.at||Date.now()}.${ext}`;
+ if(!native){
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+  return;
+ }
+ const base64=await new Promise((resolve,reject)=>{
+  const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not encode video for sharing.'));
+  reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(blob);
+ });
+ const saved=await Filesystem.writeFile({path:filename,data:base64,directory:'CACHE'});
+ if(!saved.uri)throw new Error('Video was written but no shareable URI was returned.');
+ await Share.share({title:'Cykleng ride video',text:'My cycling ride',files:[saved.uri],dialogTitle:'Save or share ride video'});
+}
+async function getLogoImage(){
+ const svg=new XMLSerializer().serializeToString($('logo'));
+ const img=new Image();
+ await new Promise((res,rej)=>{img.onload=res;img.onerror=()=>rej(new Error('Logo load failed'));img.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`});
+ return img;
+}
+function drawStravaHud(ctx,w,h,ride,logo,progress=1){
+ const priv=!!S.privacyMode;
+ const fromPt=ride.start||(ride.path&&ride.path[0]),toPt=ride.end||(ride.path&&ride.path[ride.path.length-1]);
+ const fromLbl=placeText(ride.from,fromPt,priv),toLbl=placeText(ride.to,toPt,priv);
+ const grad=ctx.createLinearGradient(0,0,0,220);
+ grad.addColorStop(0,'rgba(16,26,43,0.88)');grad.addColorStop(1,'rgba(16,26,43,0)');
+ ctx.fillStyle=grad;ctx.fillRect(0,0,w,220);
+ ctx.drawImage(logo,36,36,72,72);
+ ctx.fillStyle='#eef2f8';ctx.font='800 34px system-ui, sans-serif';ctx.fillText('Cykleng',124,74);
+ ctx.fillStyle='#ffd21e';ctx.font='600 20px system-ui, sans-serif';ctx.fillText(new Date(ride.at).toLocaleDateString([],{dateStyle:'medium'}),124,104);
+ const bGrad=ctx.createLinearGradient(0,h-470,0,h);
+ bGrad.addColorStop(0,'rgba(16,26,43,0)');bGrad.addColorStop(0.28,'rgba(16,26,43,0.86)');bGrad.addColorStop(1,'rgba(16,26,43,0.96)');
+ ctx.fillStyle=bGrad;ctx.fillRect(0,h-470,w,470);
+ const src=Array.isArray(ride.path)?(priv?trimRoute(ride.path,200):ride.path):[];
+ if(src.length>1){
+  const rx=w-190,ry=h-405,rw=150,rh=150;
+  ctx.fillStyle='rgba(255,255,255,0.08)';drawRoundedRect(ctx,rx,ry,rw,rh,16);ctx.fill();
+  const k=Math.cos(src[0][0]*Math.PI/180),xs=src.map(q=>q[1]*k),ys=src.map(q=>-q[0]);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const s=110/(Math.max(maxX-minX,maxY-minY)||1);
+  const ox=rx+(rw-(maxX-minX)*s)/2,oy=ry+(rh-(maxY-minY)*s)/2;
+  ctx.beginPath();
+  src.forEach((_,i)=>{const px=ox+(xs[i]-minX)*s,py=oy+(ys[i]-minY)*s;i?ctx.lineTo(px,py):ctx.moveTo(px,py)});
+  ctx.strokeStyle='#ff5a1f';ctx.lineWidth=4.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
+ }
+ ctx.fillStyle='#ffd21e';ctx.font='700 18px system-ui, sans-serif';ctx.fillText('ROUTE',36,h-382);
+ ctx.fillStyle='#eef2f8';ctx.font='600 22px system-ui, sans-serif';
+ canvasText(ctx,`${fromLbl} → ${toLbl}`,36,h-348,w-245,28,2);
+ const dNow=(ride.d||0)*progress,tNow=(ride.t||0)*progress,avg=(ride.t?ride.d/ride.t*3600:0);
+ const stats=[['DISTANCE',`${dNow.toFixed(2)} km`],['TIME',clock(tNow)],['AVG SPEED',`${avg.toFixed(1)} km/h`],['TOP SPEED',`${Number(ride.max||0).toFixed(1)} km/h`]];
+ stats.forEach(([lbl,val],i)=>{
+  const sx=36+(i%2)*334,sy=h-235+Math.floor(i/2)*96;
+  ctx.fillStyle='#9aa6ba';ctx.font='700 18px system-ui, sans-serif';ctx.fillText(lbl,sx,sy);
+  ctx.fillStyle='#ffffff';ctx.font='800 38px system-ui, sans-serif';ctx.fillText(val,sx,sy+42);
+ });
+}
+async function recordCanvas(canvas,durationMs,drawFrame){
+ const fmt=pickVideoMime();
+ if(!fmt)throw new Error('Video recording is not supported on this device.');
+ const stream=canvas.captureStream(30);
+ const rec=new MediaRecorder(stream,{mimeType:fmt.mime,videoBitsPerSecond:3500000});
+ const chunks=[];
+ rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ const stopped=new Promise(res=>rec.onstop=res);
+ rec.start(200);
+ const start=performance.now();
+ await new Promise(res=>{
+  function step(now){
+   const p=Math.min(1,(now-start)/durationMs);
+   drawFrame(p);
+   if(p<1)requestAnimationFrame(step);else res();
+  }
+  requestAnimationFrame(step);
+ });
+ rec.stop();
+ await stopped;
+ return{blob:new Blob(chunks,{type:fmt.mime}),ext:fmt.ext};
+}
+
+$('vidMapBtn').onclick=async()=>{
+ if(!activeVideoRide||videoBusy)return;
+ videoBusy=true;$('vidMapBtn').disabled=true;$('vidPreview').hidden=false;
+ $('vidStatus').textContent='Loading map tiles & preparing animation…';
+ try{
+  const ride=activeVideoRide,w=720,h=1280;
+  const canvas=$('vidPreview'),ctx=canvas.getContext('2d');
+  const bg=document.createElement('canvas');bg.width=w;bg.height=h;
+  const bctx=bg.getContext('2d');
+  bctx.fillStyle='#101a2b';bctx.fillRect(0,0,w,h);
+  const src=Array.isArray(ride.path)?(S.privacyMode?trimRoute(ride.path,200):ride.path):[];
+  let pts=[];
+  if(src.length>1){
+   const lats=src.map(p=>p[0]),lons=src.map(p=>p[1]);
+   const minLat=Math.min(...lats),maxLat=Math.max(...lats),minLon=Math.min(...lons),maxLon=Math.max(...lons);
+   let zoom=15;
+   const span=Math.max(Math.abs(maxLat-minLat),Math.abs(maxLon-minLon));
+   if(span>0.0002){zoom=2;for(let z=17;z>=2;z--){if(Math.abs(mercatorX(maxLon,z)-mercatorX(minLon,z))<=w-140&&Math.abs(mercatorY(minLat,z)-mercatorY(maxLat,z))<=h-580){zoom=z;break}}}
+   const wx=src.map(p=>mercatorX(p[1],zoom)),wy=src.map(p=>mercatorY(p[0],zoom));
+   const cx=(Math.min(...wx)+Math.max(...wx))/2,cy=(Math.min(...wy)+Math.max(...wy))/2+80;
+   const ox=cx-w/2,oy=cy-h/2,maxT=Math.pow(2,zoom);
+   const jobs=[];
+   for(let ty=Math.max(0,Math.floor(oy/256));ty<=Math.min(maxT-1,Math.floor((oy+h)/256));ty++){
+    for(let tx=Math.floor(ox/256);tx<=Math.floor((ox+w)/256);tx++){
+     if(jobs.length>=25)break;
+     jobs.push({tx,ty,p:loadMapTile(zoom,((tx%maxT)+maxT)%maxT,ty)});
+    }
+   }
+   const imgs=await Promise.all(jobs.map(j=>j.p));
+   drawFallbackMapGrid(bctx,{x:0,y:0,w,h});
+   jobs.forEach((j,i)=>{if(imgs[i])bctx.drawImage(imgs[i],Math.round(j.tx*256-ox),Math.round(j.ty*256-oy),256,256)});
+   pts=src.map((_,i)=>[w/2+(wx[i]-cx),h/2+(wy[i]-cy)]);
+  }
+  const logo=await getLogoImage();
+  $('vidStatus').textContent='Recording animated ride video (6s)…';
+  const {blob,ext}=await recordCanvas(canvas,6000,p=>{
+   ctx.drawImage(bg,0,0);
+   if(pts.length>1){
+    const count=Math.max(2,Math.round(p*(pts.length-1))+1);
+    const sub=pts.slice(0,count);
+    ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();sub.forEach((pt,i)=>i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));
+    ctx.strokeStyle='#ffffff';ctx.lineWidth=11;ctx.stroke();
+    ctx.strokeStyle='#ff5a1f';ctx.lineWidth=6.5;ctx.stroke();
+    const head=sub[sub.length-1];
+    ctx.beginPath();ctx.arc(head[0],head[1],13,0,Math.PI*2);ctx.fillStyle='#ff5a1f';ctx.fill();ctx.lineWidth=3.5;ctx.strokeStyle='#fff';ctx.stroke();
+   }
+   drawStravaHud(ctx,w,h,ride,logo,p);
+  });
+  await saveVideoBlob(blob,ride,ext);
+  $('vidStatus').textContent=native?'Video ready to save or share.':'Ride video downloaded!';
+ }catch(err){$('vidStatus').textContent=`Could not create video: ${err.message}`}
+ finally{videoBusy=false;$('vidMapBtn').disabled=false}
+};
+
+$('vidMediaIn').onchange=async e=>{
+ const file=e.target.files&&e.target.files[0];
+ e.target.value='';
+ if(!file||!activeVideoRide||videoBusy)return;
+ videoBusy=true;$('vidMapBtn').disabled=true;$('vidPreview').hidden=false;
+ $('vidStatus').textContent='Preparing Strava-style overlay…';
+ try{
+  const ride=activeVideoRide,w=720,h=1280,canvas=$('vidPreview'),ctx=canvas.getContext('2d'),logo=await getLogoImage();
+  const url=URL.createObjectURL(file);
+  const drawCover=(src,sw,sh)=>{
+   const scale=Math.max(w/sw,h/sh),dw=sw*scale,dh=sh*scale;
+   ctx.fillStyle='#101a2b';ctx.fillRect(0,0,w,h);
+   ctx.drawImage(src,(w-dw)/2,(h-dh)/2,dw,dh);
+  };
+  let res;
+  if(file.type.startsWith('image/')){
+   const img=new Image();
+   await new Promise((r,j)=>{img.onload=r;img.onerror=()=>j(new Error('Could not read image.'));img.src=url});
+   $('vidStatus').textContent='Recording overlay video (5s)…';
+   res=await recordCanvas(canvas,5000,p=>{drawCover(img,img.naturalWidth,img.naturalHeight);drawStravaHud(ctx,w,h,ride,logo,p)});
+  }else{
+   const vid=document.createElement('video');
+   vid.muted=true;vid.playsInline=true;vid.src=url;
+   await new Promise((r,j)=>{vid.onloadedmetadata=r;vid.onerror=()=>j(new Error('Could not load video.'))});
+   const dur=Math.min(15000,Math.max(3000,(vid.duration||6)*1000));
+   await vid.play();
+   $('vidStatus').textContent=`Recording overlay video (${Math.round(dur/1000)}s)…`;
+   res=await recordCanvas(canvas,dur,p=>{drawCover(vid,vid.videoWidth||w,vid.videoHeight||h);drawStravaHud(ctx,w,h,ride,logo,p)});
+   vid.pause();
+  }
+  URL.revokeObjectURL(url);
+  await saveVideoBlob(res.blob,ride,res.ext);
+  $('vidStatus').textContent=native?'Overlay video ready to save or share.':'Overlay video downloaded!';
+ }catch(err){$('vidStatus').textContent=`Could not create overlay video: ${err.message}`}
+ finally{videoBusy=false;$('vidMapBtn').disabled=false}
+};
+
 restore();log();health();locate();
 </script>
 </body>
