@@ -134,6 +134,12 @@ Cykleng
 <p id="bmi"></p>
 <p>These are estimates, not medical advice. Stop riding and get medical help if you have chest pain, faintness or unusual breathlessness.</p>
 </div>
+<h2>Place names API</h2>
+<div class="card">
+<p style="font-size:13px">Optional: add a free Geoapify API key for detailed street/barangay names. Leave blank to use built-in OpenStreetMap / BigDataCloud lookup.</p>
+<div class="row"><input id="geoKeyIn" placeholder="Paste Geoapify API key"><button id="geoKeySave">Save</button></div>
+<p id="geoKeyMsg" style="font-size:13px"></p>
+</div>
 </section>
 </main>
 <div id="videoModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="vidTitle">
@@ -162,7 +168,7 @@ Cykleng
 <script src="leaflet.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let S={rides:[],kg:65,cm:165,age:30,water:{},hr:0,geocodes:{},privacyMode:false,riderName:''};
+let S={rides:[],kg:65,cm:165,age:30,water:{},hr:0,geocodes:{},privacyMode:false,riderName:'',geoapifyKey:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem('cykleng')))}catch(e){}
 const save=()=>{try{localStorage.setItem('cykleng',JSON.stringify(S));return true}catch(e){$('msg').textContent='This browser could not save your data.';return false}};
 const clock=s=>{s=Math.floor(s);const h=s/3600|0,m=s%3600/60|0,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
@@ -231,6 +237,8 @@ function locate(){
 }
 $('locate').onclick=()=>{follow=true;if(here)show(here);locate()};
 function km(a,b){const r=Math.PI/180,x=(b[1]-a[1])*r*Math.cos((a[0]+b[0])*r/2),y=(b[0]-a[0])*r;return Math.hypot(x,y)*6371}
+const GEOCODER_API_KEY='PASTE_GEOAPIFY_API_KEY_HERE';
+const activeGeoKey=()=>((S.geoapifyKey||'').trim()||(GEOCODER_API_KEY&&!GEOCODER_API_KEY.includes('PASTE_')?GEOCODER_API_KEY:''));
 const geocodeInFlight=new Map();
 let lastCurrentGeocodeAt=0;
 const coordinateLabel=pt=>pt?`${pt[0].toFixed(5)}, ${pt[1].toFixed(5)}`:'Location unavailable';
@@ -249,8 +257,18 @@ async function reverseGeocode(pt){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
   try{
    let result=null;
-   try{
-    const url=new URL('https://api.bigdatacloud.net/data/reverse-geocode-client');
+   const apiKey=activeGeoKey();
+   if(apiKey){
+    try{
+     const url=new URL('https://api.geoapify.com/v1/geocode/reverse');
+     url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'json',limit:'1',lang:'en',apiKey});
+     const r=await fetch(url,{signal:controller.signal});
+     if(r.ok){const d=await r.json();result=d.results&&d.results[0]}
+    }catch(e){}
+   }
+   if(!result){
+    try{
+     const url=new URL('https://api.bigdatacloud.net/data/reverse-geocode-client');
     url.search=new URLSearchParams({latitude:String(pt[0]),longitude:String(pt[1]),localityLanguage:'en'});
     const r=await fetch(url,{signal:controller.signal});
     if(r.ok){
@@ -258,6 +276,7 @@ async function reverseGeocode(pt){
      if(d&&(d.locality||d.city||d.principalSubdivision))result={locality:d.locality,city:d.city,state:d.principalSubdivision,countryName:d.countryName};
     }
    }catch(e){}
+   }
    if(!result){
     try{
      const url=new URL('https://photon.komoot.io/reverse');
@@ -267,10 +286,12 @@ async function reverseGeocode(pt){
     }catch(e){}
    }
    if(!result){
-    const url=new URL('https://nominatim.openstreetmap.org/reverse');
-    url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'jsonv2',zoom:'16',addressdetails:'1','accept-language':'en'});
-    const response=await fetch(url,{signal:controller.signal});
-    if(response.ok){const data=await response.json();result=data&&data.address?data.address:null}
+    try{
+     const url=new URL('https://nominatim.openstreetmap.org/reverse');
+     url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'jsonv2',zoom:'16',addressdetails:'1','accept-language':'en'});
+     const response=await fetch(url,{signal:controller.signal});
+     if(response.ok){const data=await response.json();result=data&&data.address?data.address:null}
+    }catch(e){}
    }
    if(!result)throw new Error('No place name was found for this location.');
    const place=normalizedPlace(result);
@@ -1002,6 +1023,9 @@ $('vidMediaIn').onchange=async e=>{
  finally{videoBusy=false;$('vidMapBtn').disabled=false}
 };
 
+$('geoKeyIn').value=S.geoapifyKey||'';
+$('geoKeyMsg').textContent=activeGeoKey()?'Geoapify API key active.':'Using built-in keyless geocoding.';
+$('geoKeySave').onclick=()=>{S.geoapifyKey=$('geoKeyIn').value.trim();S.geocodes={};save();$('geoKeyMsg').textContent=activeGeoKey()?'Geoapify API key saved.':'Cleared. Using built-in keyless geocoding.';if(here)void updateMapPlace(here)};
 restore();log();health();locate();
 </script>
 </body>
