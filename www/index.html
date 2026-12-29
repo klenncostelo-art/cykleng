@@ -73,7 +73,7 @@ Cykleng
 <div id="map" aria-label="Map of your location and route"></div>
 <div class="map-place" aria-live="polite"><span id="mapPlace">Locating place name…</span></div>
 </div>
-<p><small>Map data © OpenStreetMap contributors &amp; CARTO. Place names by Geoapify / OpenStreetMap.</small></p>
+<p><small>Map data © OpenStreetMap contributors &amp; CARTO. Place names by OpenStreetMap &amp; BigDataCloud.</small></p>
 <button id="locate" style="width:100%">Show my location</button>
 <div class="card places" aria-live="polite">
 <p id="fromPlace">From: waiting for GPS</p>
@@ -231,16 +231,15 @@ function locate(){
 }
 $('locate').onclick=()=>{follow=true;if(here)show(here);locate()};
 function km(a,b){const r=Math.PI/180,x=(b[1]-a[1])*r*Math.cos((a[0]+b[0])*r/2),y=(b[0]-a[0])*r;return Math.hypot(x,y)*6371}
-const GEOCODER_API_KEY='PASTE_GEOAPIFY_API_KEY_HERE';
 const geocodeInFlight=new Map();
 let lastCurrentGeocodeAt=0;
 const coordinateLabel=pt=>pt?`${pt[0].toFixed(5)}, ${pt[1].toFixed(5)}`:'Location unavailable';
 const firstValue=(...values)=>values.find(v=>typeof v==='string'&&v.trim())?.trim()||'';
 const geoKey=pt=>pt.map(v=>Number(v).toFixed(3)).join(',');
 function normalizedPlace(address){
- const city=firstValue(address.city,address.town,address.municipality,address.locality,address.county,address.state);
- const area=firstValue(address.barangay,address.suburb,address.city_district,address.district,address.quarter,address.neighbourhood,address.neighborhood,address.village,address.hamlet);
- return{city,area,full:area&&city&&area.toLowerCase()!==city.toLowerCase()?`${area}, ${city}`:(area||city||firstValue(address.country)||'Place unavailable')};
+ const city=firstValue(address.city,address.town,address.municipality,address.locality,address.county,address.state,address.principalSubdivision);
+ const area=firstValue(address.barangay,address.suburb,address.city_district,address.district,address.quarter,address.neighbourhood,address.neighborhood,address.village,address.hamlet,address.locality,address.street,address.name);
+ return{city,area,full:area&&city&&area.toLowerCase()!==city.toLowerCase()?`${area}, ${city}`:(area||city||firstValue(address.country,address.countryName)||'Place unavailable')};
 }
 async function reverseGeocode(pt){
  const key=geoKey(pt),cached=S.geocodes&&S.geocodes[key];
@@ -250,19 +249,28 @@ async function reverseGeocode(pt){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
   try{
    let result=null;
-   if(GEOCODER_API_KEY&&!GEOCODER_API_KEY.includes('PASTE_')){
-    const url=new URL('https://api.geoapify.com/v1/geocode/reverse');
-    url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'json',limit:'1',lang:'en',apiKey:GEOCODER_API_KEY});
-    const response=await fetch(url,{signal:controller.signal});
-    if(response.ok){const data=await response.json();result=data.results&&data.results[0]}
+   try{
+    const url=new URL('https://api.bigdatacloud.net/data/reverse-geocode-client');
+    url.search=new URLSearchParams({latitude:String(pt[0]),longitude:String(pt[1]),localityLanguage:'en'});
+    const r=await fetch(url,{signal:controller.signal});
+    if(r.ok){
+     const d=await r.json();
+     if(d&&(d.locality||d.city||d.principalSubdivision))result={locality:d.locality,city:d.city,state:d.principalSubdivision,countryName:d.countryName};
+    }
+   }catch(e){}
+   if(!result){
+    try{
+     const url=new URL('https://photon.komoot.io/reverse');
+     url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),lang:'en'});
+     const r=await fetch(url,{signal:controller.signal});
+     if(r.ok){const d=await r.json();result=d&&d.features&&d.features[0]&&d.features[0].properties}
+    }catch(e){}
    }
    if(!result){
     const url=new URL('https://nominatim.openstreetmap.org/reverse');
     url.search=new URLSearchParams({lat:String(pt[0]),lon:String(pt[1]),format:'jsonv2',zoom:'16',addressdetails:'1','accept-language':'en'});
     const response=await fetch(url,{signal:controller.signal});
-    if(!response.ok)throw new Error(`Reverse geocoding failed (${response.status}).`);
-    const data=await response.json();
-    result=data&&data.address?data.address:null;
+    if(response.ok){const data=await response.json();result=data&&data.address?data.address:null}
    }
    if(!result)throw new Error('No place name was found for this location.');
    const place=normalizedPlace(result);
@@ -296,7 +304,6 @@ async function resolveRidePlace(ride,kind,pt){
   if(R===ride)setPlaceText(kind,place,pt);
  }catch(e){
   if(R===ride)setPlaceText(kind,null,pt);
-  if(GEOCODER_API_KEY&&!GEOCODER_API_KEY.includes('PASTE_'))say(`Place name unavailable; saving coordinates instead. ${e.message}`);
  }
 }
 function showMapRide(ride){
@@ -596,7 +603,7 @@ async function saveRideImage(ride){
   ctx.fillStyle='#9aa6ba';ctx.font='700 24px system-ui, sans-serif';ctx.fillText(label,x+28,y+44);
   ctx.fillStyle='#eef2f8';ctx.font='700 42px system-ui, sans-serif';ctx.fillText(value,x+28,y+106);
  });
- ctx.fillStyle='#9aa6ba';ctx.font='20px system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('Map & place data © OpenStreetMap contributors · Geoapify',540,1796);ctx.fillText('Ride recorded with Cykleng',540,1834);ctx.textAlign='left';
+ ctx.fillStyle='#9aa6ba';ctx.font='20px system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('Map & place data © OpenStreetMap contributors · BigDataCloud',540,1796);ctx.fillText('Ride recorded with Cykleng',540,1834);ctx.textAlign='left';
  const blob=await imageBlob(canvas),filename=`cykleng-ride-${ride.at||Date.now()}.png`;
  if(!native){
   const url=URL.createObjectURL(blob),link=document.createElement('a');
